@@ -97,6 +97,47 @@ extension View {
     }
 }
 
+/// claude/opt-pc-shots (owner 2026-12-04, option A: "no band"):
+/// the PC homes' scroll content dissolves as it rises into the
+/// bar's zone instead of meeting any band edge. A mask on the
+/// scroll view only (the page backdrop is mounted OUTSIDE it,
+/// so the art is never masked): fully clear through the nav
+/// text (the band's top 72%), then the house eased ramp
+/// (×.55) to opaque at the bar's bottom edge. Hero text that
+/// scrolls up with the first rail, and rails scrolling under
+/// the pinned strip's zone, fade out before they can touch
+/// the nav row. Nothing is painted: no Ink, no glass, no edge.
+/// Other themes: untouched.
+private struct JoePCTopFade: ViewModifier {
+    @Environment(\.joeTheme) private var theme
+
+    @ViewBuilder
+    func body(content: Content) -> some View {
+        if theme.id == .privateCinema {
+            content.mask {
+                VStack(spacing: 0) {
+                    LinearGradient(stops: [
+                        Gradient.Stop(color: .clear, location: 0),
+                        Gradient.Stop(color: .clear, location: 0.72),
+                        Gradient.Stop(color: .black.opacity(0.55), location: 0.87),
+                        Gradient.Stop(color: .black, location: 1),
+                    ], startPoint: .top, endPoint: .bottom)
+                    .frame(height: joePCBarHeight)
+                    Color.black
+                }
+            }
+        } else {
+            content
+        }
+    }
+}
+
+extension View {
+    func joePCTopFade() -> some View {
+        modifier(JoePCTopFade())
+    }
+}
+
 /// claude/opt-2 (FL-427, pinned state): the band cover for a
 /// Private Cinema home's pinned context strip.
 ///
@@ -142,96 +183,7 @@ extension View {
 /// while the strip is pinned and rails scroll beneath it; it
 /// covers the strip's own area too, so the pinned strip reads
 /// as frosted glass and rail text behind it stays illegible.
-/// Owner's strip (2026-11-23): NOT a bar — one streak from the left. The veil
-/// hugs the measured text block exactly (this view is the text block's
-/// background, extended by `tail` on the trailing side); the extension is the
-/// fade zone: the veil holds solid behind the text itself, then dissolves
-/// gradually across the whole tail and disappears completely. The text is
-/// never masked — only the veil fades.
-struct JoeCinemaStreak: View {
-    @Environment(\.joeTheme) private var theme
-    var tail: CGFloat = 460
-    var body: some View {
-        GeometryReader { geo in
-            let w = geo.size.width
-            let solid = w > tail ? (w - tail) / w : 0
-            let tailFrac = w > tail ? tail / w : 1
-            ZStack {
-                theme.bg.opacity(0.30)
-                LinearGradient(colors: [Color.white.opacity(0.09), Color.white.opacity(0)],
-                               startPoint: .top, endPoint: .bottom)
-            }
-            .mask {
-                // Cách C3 (owner polish): eased multi-stop fade — solid to
-                // the end of the text, then 55% / 22% / gone, so the tail
-                // dissolves softly instead of one straight ramp.
-                LinearGradient(stops: [
-                    Gradient.Stop(color: .black, location: 0),
-                    Gradient.Stop(color: .black, location: solid),
-                    Gradient.Stop(color: .black.opacity(0.55), location: solid + 0.45 * tailFrac),
-                    Gradient.Stop(color: .black.opacity(0.22), location: solid + 0.78 * tailFrac),
-                    Gradient.Stop(color: .clear, location: 1),
-                ], startPoint: .leading, endPoint: .trailing)
-            }
-            .mask {
-                LinearGradient(stops: [
-                    Gradient.Stop(color: .clear, location: 0),
-                    Gradient.Stop(color: .black, location: 0.22),
-                    Gradient.Stop(color: .black, location: 0.78),
-                    Gradient.Stop(color: .clear, location: 1),
-                ], startPoint: .top, endPoint: .bottom)
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
-struct JoeCinemaGlass: View {
-    var frosted: Bool = false
-    @Environment(\.joeTheme) private var theme
-
-    var body: some View {
-        ZStack {
-            if frosted {
-                Rectangle().fill(.ultraThinMaterial)
-                theme.bg.opacity(0.35)
-            } else {
-                // claude/opt-2 (owner 2026-11-22 23:08: "hiệu ứng
-                // gương khi đang ở trên rail đầu tiên, để nó không
-                // bị che hoàn toàn backdrop"): at rest the strip is
-                // a light MIRROR glass, not a tinted band — a faint
-                // Ink veil for the text, a soft sheen falling from
-                // the top edge and hairline edges top and bottom.
-                // The backdrop reads through it. The darker pinned
-                // look is painted by the pinned band cover instead
-                // (see JoePCPinnedBandCover), unchanged.
-                theme.bg.opacity(0.15)
-                LinearGradient(colors: [Color.white.opacity(0.08),
-                                        Color.white.opacity(0.0)],
-                               startPoint: .top, endPoint: .bottom)
-                VStack(spacing: 0) {
-                    Color.white.opacity(0.14).frame(height: 1)
-                    Spacer(minLength: 0)
-                    Color.white.opacity(0.10).frame(height: 1)
-                }
-            }
-        }
-        .allowsHitTesting(false)
-    }
-}
-
 let joePCPinnedStripThreshold: CGFloat = 330
-
-/// Cách C2 (owner, 2026-11-23): the strip publishes the measured width of its
-/// text block; the pinned cover sizes its streak from that number (+ a fade
-/// tail) instead of a fixed length — short title, short streak; long title,
-/// long streak. ("làm nó dạng fade theo độ dài của chữ title")
-struct JoePCStripTextWidthKey: PreferenceKey {
-    static let defaultValue: CGFloat = 0
-    static func reduce(value: inout CGFloat, nextValue: () -> CGFloat) {
-        value = max(value, nextValue())
-    }
-}
 
 /// claude/strip-backdrop-cover (owner 2026-11-23, TV photos:
 /// "cái vệt đó … nhìn khó chịu … cách nào chuyên nghiệp hơn"):
@@ -244,7 +196,7 @@ struct JoePCStripTextWidthKey: PreferenceKey {
 /// shape. Its only visible effect: rails that scroll up under
 /// the strip dissolve into the backdrop over a short eased skirt
 /// below the strip instead of sliding behind the title. The
-/// strip itself keeps its at-rest streak (JoeCinemaStreak), so
+/// strip itself carries no veil (claude/opt-pc-shots: text + shadow only), so
 /// pinned reads the same as rest. A gentle Ink ramp gives the
 /// strip band the page-scrim value the strip has at rest
 /// (≈0.35 at y 560–648), starting below the bar's text.
@@ -1185,7 +1137,6 @@ struct JoeCinemaPageBackdrop: View {
             Rectangle().fill(JoeCinemaScrims.page)
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
-        .ignoresSafeArea()
         // claude/opt-2 (owner log 2026-11-22, lag vs 2.1.4):
         // the full-screen backdrop now sits under the rails
         // the whole time you browse, so every scroll frame
@@ -1196,6 +1147,15 @@ struct JoeCinemaPageBackdrop: View {
         // scroll frame. Same pixels.
         .drawingGroup()
         .clipped()
+        // claude/opt-pc-shots (simulator capture 2026-12-04): the
+        // safe-area escape must wrap the flattened layer. With
+        // .ignoresSafeArea() INSIDE .drawingGroup()/.clipped(),
+        // the offscreen layer and its clip took the safe-area
+        // frame, so the "full-screen" backdrop rendered inset
+        // 80/60 with Ink margins on three sides, and the pinned
+        // strip's backdrop copy (drawn at full-screen geometry)
+        // no longer lined up with it: the horizontal seam.
+        .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
     }

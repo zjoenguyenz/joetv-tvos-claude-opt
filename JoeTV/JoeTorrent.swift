@@ -293,6 +293,8 @@ struct JoeTorrentHome: View {
                 .padding(.top, theme.id == .privateCinema ? -joePCBarHeight : 0)
             }
             .joePCBarInset()
+            // claude/opt-pc-shots: content dissolves under the bar (no band).
+            .joePCTopFade()
             // claude/opt-2 (FL-457): the full-screen backdrop behind
             // the whole page (Private Cinema only; see JoePrivateCinema).
             .joePCPageBackdrop(torBackdrop)
@@ -1330,27 +1332,15 @@ struct JoeTorrentHome: View {
                     }
                 }
             }
-            .background(alignment: .leading) {
-                JoeCinemaStreak()
-                    .padding(.vertical, -14)
-                    .padding(.leading, -100)
-                    .padding(.trailing, -460)
-            }
-            .background {
-                GeometryReader { g in
-                    Color.clear
-                        .preference(key: JoePCStripTextWidthKey.self, value: g.size.width)
-                }
-            }
+            // claude/opt-pc-shots (owner 2026-12-04, option A): no veil
+            // or streak behind the strip text: the title floats on
+            // the backdrop, carried by a soft glyph shadow only.
+            .shadow(color: .black.opacity(0.6), radius: 9, x: 0, y: 1)
         }
         .padding(.leading, 14)
         .padding(.trailing, 14)
         .frame(height: 88)
         .frame(maxWidth: .infinity, alignment: .leading)  // Cach C fix: strip content hugs the left edge (Spacer removed with the right block)
-        // claude/opt-2 (owner: glass bar, not a black bar over
-        // the full-screen backdrop): JoeCinemaGlass, drawn edge
-        // to edge (background only, -80 over the safe-area inset;
-        // no layout change).
     }
 
     /// The strip's content for the torrent home: resolve
