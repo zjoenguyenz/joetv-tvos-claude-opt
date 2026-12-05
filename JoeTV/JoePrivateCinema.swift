@@ -102,8 +102,8 @@ extension View {
 /// bar's zone instead of meeting any band edge. A mask on the
 /// scroll view only (the page backdrop is mounted OUTSIDE it,
 /// so the art is never masked): fully clear through the nav
-/// text (the band's top 72%), then the house eased ramp
-/// (×.55) to opaque at the bar's bottom edge. Hero text that
+/// text, then a long eased ramp (×.22 / ×.55) to opaque
+/// 260 pt below the scroll view's top. Hero text that
 /// scrolls up with the first rail, and rails scrolling under
 /// the pinned strip's zone, fade out before they can touch
 /// the nav row. Nothing is painted: no Ink, no glass, no edge.
@@ -114,15 +114,23 @@ private struct JoePCTopFade: ViewModifier {
     @ViewBuilder
     func body(content: Content) -> some View {
         if theme.id == .privateCinema {
+            // Simulator capture 2026-12-04: a ramp that ended at
+            // the bar's foot read as a hard cut right under the
+            // nav row. The dissolve now starts below the nav text
+            // (the bar band is y60–208; nav centred y134, so 110
+            // from the scroll view's top = y170) and runs a long
+            // eased 150 pt, so a rail rising toward the bar fades
+            // through it instead of stopping at an edge.
             content.mask {
                 VStack(spacing: 0) {
+                    Color.clear.frame(height: 110)
                     LinearGradient(stops: [
                         Gradient.Stop(color: .clear, location: 0),
-                        Gradient.Stop(color: .clear, location: 0.72),
-                        Gradient.Stop(color: .black.opacity(0.55), location: 0.87),
+                        Gradient.Stop(color: .black.opacity(0.22), location: 0.35),
+                        Gradient.Stop(color: .black.opacity(0.55), location: 0.62),
                         Gradient.Stop(color: .black, location: 1),
                     ], startPoint: .top, endPoint: .bottom)
-                    .frame(height: joePCBarHeight)
+                    .frame(height: 150)
                     Color.black
                 }
             }
