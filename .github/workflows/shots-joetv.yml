@@ -37,6 +37,7 @@ jobs:
 
       - name: Generate project (app + screenshot tour)
         run: |
+          python3 shots/make-spec.py
           cp shots/project-shots.yml project-shots.yml
           xcodegen generate --spec project-shots.yml
 
