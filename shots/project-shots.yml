@@ -1,0 +1,34 @@
+# Screenshot-tour project spec (test-only).
+#
+# The shots workflow copies this file to the repo root and runs
+#   xcodegen generate --spec project-shots.yml
+# It includes project-shots-base.yml (project.yml minus KSPlayer, written
+# by shots/make-spec.py) and only ADDS a tvOS
+# UI-test target + scheme. The IPA workflow never reads this file,
+# so the shipped app and its build are untouched.
+include:
+  - project-shots-base.yml
+targets:
+  JoeTVShots:
+    type: bundle.ui-testing
+    platform: tvOS
+    sources:
+      - shots/JoeTVShots
+    dependencies:
+      - target: JoeTV
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.luun.nguyen.joetv.shots
+        GENERATE_INFOPLIST_FILE: YES
+        SWIFT_VERSION: "5.0"
+        TEST_TARGET_NAME: JoeTV
+schemes:
+  JoeTVShots:
+    build:
+      targets:
+        JoeTV: all
+        JoeTVShots: [test]
+    test:
+      config: Debug
+      targets:
+        - JoeTVShots
