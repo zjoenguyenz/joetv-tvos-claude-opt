@@ -74,11 +74,16 @@ final class JoeTVShots: XCTestCase {
     /// Climb to the top bar, walk to `target`, optionally press OK.
     @discardableResult
     private func goNav(_ target: String, select: Bool = true, settle: Double = 12) -> Bool {
-        for _ in 0..<10 where !onNav() { press(.up) }
-        if !onNav() {
-            // A Menu press closes a pushed screen / overlay.
-            press(.menu, wait: 1.5)
-            for _ in 0..<10 where !onNav() { press(.up) }
+        for _ in 0..<3 {
+            for _ in 0..<10 where !onNav() && focusedLabel() != "Quay lại" { press(.up) }
+            if onNav() { break }
+            if focusedLabel() == "Quay lại" {
+                // A pushed screen (detail): its own back control.
+                press(.select, wait: 3)
+            } else {
+                // A Menu press closes an overlay.
+                press(.menu, wait: 2)
+            }
         }
         func hit() -> Bool {
             let l = focusedLabel()
@@ -134,9 +139,8 @@ final class JoeTVShots: XCTestCase {
         attachText("tree-detail.txt", app.debugDescription)
         press(.down, wait: 1.5)
         shot("detail-down1")
-        press(.down, wait: 1.5)
-        shot("detail-down2")
-        press(.menu, wait: 2)
+        press(.down, 4, wait: 1.0)
+        shot("detail-deep")
 
         // TVB
         goNav("TVB", settle: 15)
@@ -161,7 +165,6 @@ final class JoeTVShots: XCTestCase {
             shot("search-rest")
             press(.down, wait: 1.5)
             shot("search-down1")
-            press(.menu, wait: 2)
         }
 
         // Settings
@@ -171,6 +174,11 @@ final class JoeTVShots: XCTestCase {
         shot("settings-down1")
         press(.right, wait: 1.2)
         shot("settings-right")
+        press(.left, wait: 0.8)
+        press(.down, 2, wait: 1.2)
+        shot("settings-down3")
+        press(.right, wait: 1.2)
+        shot("settings-down3-right")
         attachText("tree-settings.txt", app.debugDescription)
 
         attachText("focus-log.txt", focusLog.joined(separator: "\n"))
