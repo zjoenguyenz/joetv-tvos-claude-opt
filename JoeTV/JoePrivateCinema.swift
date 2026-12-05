@@ -138,167 +138,6 @@ extension View {
     }
 }
 
-/// claude/opt-2 (FL-427, pinned state): the band cover for a
-/// Private Cinema home's pinned context strip.
-///
-/// Mechanism of the fault: joePCBarInset reserves the bar's
-/// height with a CLEAR safeAreaInset, and a scroll view's
-/// content keeps scrolling UNDER its insets. Once the strip
-/// pins, the rails therefore slide up behind the transparent
-/// bar and through any gap above the strip, so rail titles
-/// paint over whatever is behind (the poster backdrop). The
-/// deep-state drawing (RECALC-SPEC §3.0 / §3.1 "Trạng thái
-/// sâu"; TRIAL-Home-recalc-deep.png, measured: y0–131 flat
-/// Ink #0C1215, strip y132–219 Ink) has NOTHING above the
-/// strip but flat Ink under the bar's own text.
-///
-/// The cover is paint only (no state, no preference writes,
-/// so no layout feedback): a GeometryReader in the strip's
-/// background reads the strip's global frame; while the strip
-/// sits at the pinned position (its top within the band
-/// threshold below — the rest position is the hero stage's
-/// foot, 560/600, far below it) it paints theme.bg (Ink) from
-/// the screen's top edge down to the strip's bottom, across
-/// the full 1920 canvas. The shell draws the bar ABOVE the
-/// content, so the wordmark, nav and clock stay on top. At
-/// rest it paints nothing, so the hero/backdrop at rest is
-/// untouched.
-/// claude/opt-2 (owner, 2026-11-22: "backdrop bị 1 thanh
-/// ngang màu đen … làm theo dạng thanh kính để không bị
-/// che"): the Private Cinema context strip and the pinned
-/// band above it are GLASS, not opaque Ink. Once the backdrop
-/// became full screen (FL-457) the opaque 88 pt strip read as
-/// a black bar laid across the art. The glass is the system
-/// ultra-thin material (frosted: the art stays visible, rail
-/// text behind it is blurred illegible) under a light Ink
-/// tint for the strip's own text. One definition for the four
-/// homes' strips and the pinned band cover. Paint only.
-///
-/// claude/opt-2 (owner log 2026-11-22: "lag 1 chút xíu so với
-/// cái cũ"): a live material blur re-samples everything
-/// behind it on every frame. At rest nothing moves behind the
-/// strip, so the strip itself is a plain tinted glass
-/// (`frosted: false`, no blur, Ink 0.5). The frosted material
-/// is used ONLY by the pinned band cover, which paints solely
-/// while the strip is pinned and rails scroll beneath it; it
-/// covers the strip's own area too, so the pinned strip reads
-/// as frosted glass and rail text behind it stays illegible.
-let joePCPinnedStripThreshold: CGFloat = 330
-
-/// claude/strip-backdrop-cover (owner 2026-11-23, TV photos:
-/// "cái vệt đó … nhìn khó chịu … cách nào chuyên nghiệp hơn"):
-/// the pinned strip no longer carries a frosted streak. While
-/// the strip is pinned, the region from the screen top down to
-/// the strip's bottom is covered by a COPY of the page backdrop
-/// itself — the same bitmap(s), the same crossfade, the same
-/// left/page scrims, at the same screen position — so the cover
-/// is pixel-identical to what sits behind it and has no visible
-/// shape. Its only visible effect: rails that scroll up under
-/// the strip dissolve into the backdrop over a short eased skirt
-/// below the strip instead of sliding behind the title. The
-/// strip itself carries no veil (claude/opt-pc-shots: text + shadow only), so
-/// pinned reads the same as rest. A gentle Ink ramp gives the
-/// strip band the page-scrim value the strip has at rest
-/// (≈0.35 at y 560–648), starting below the bar's text.
-///
-/// Performance: no blur, no material. The copy is cropped to
-/// the cover (1920 × strip bottom + skirt) and flattened with
-/// drawingGroup, so it re-rasterizes only when the backdrop
-/// changes (focus crossfade) or the strip moves into its pinned
-/// spot — never per scroll frame once pinned.
-private struct JoePCPinnedBandCover: ViewModifier {
-    @Environment(\.joeTheme) private var theme
-    @Environment(\.joePCBackdropController) private var backdrop
-
-    @ViewBuilder
-    func body(content: Content) -> some View {
-        if theme.id == .privateCinema {
-            content.background(alignment: .topLeading) {
-                GeometryReader { geo in
-                    let frame = geo.frame(in: .global)
-                    let pinned = frame.minY <= joePCPinnedStripThreshold
-                    let above = max(0, frame.minY)
-                    if pinned {
-                        JoePCPinnedBackdropCover(
-                            controller: backdrop,
-                            stripTop: above,
-                            stripBottom: above + frame.height)
-                            .offset(x: -frame.minX, y: -above)
-                    }
-                }
-            }
-        } else {
-            content
-        }
-    }
-}
-
-/// The cover's paint (see JoePCPinnedBandCover).
-private struct JoePCPinnedBackdropCover: View {
-    /// nil only if a home forgot joePCPageBackdrop — then the
-    /// cover falls back to flat Ink (the FL-427 deep state).
-    let controller: JoeCinemaBackdropController?
-    let stripTop: CGFloat
-    let stripBottom: CGFloat
-    @Environment(\.joeTheme) private var theme
-
-    /// Eased dissolve of the rails below the strip.
-    static let skirt: CGFloat = 44
-    /// The page-scrim value the strip sits on at rest.
-    static let stripTint: Double = 0.35
-    /// The tint ramps in over this distance above the strip.
-    static let tintRamp: CGFloat = 72
-
-    var body: some View {
-        let h = stripBottom + Self.skirt
-        ZStack(alignment: .top) {
-            if let controller {
-                ZStack {
-                    JoeCinemaBackdropLayer(controller: controller)
-                    Rectangle().fill(JoeCinemaScrims.left)
-                    Rectangle().fill(JoeCinemaScrims.page)
-                }
-                .frame(width: 1920, height: 1080)
-                .frame(width: 1920, height: h, alignment: .top)
-                .clipped()
-            } else {
-                theme.bg
-            }
-            LinearGradient(stops: [
-                Gradient.Stop(color: theme.bg.opacity(0), location: 0),
-                Gradient.Stop(color: theme.bg.opacity(0),
-                              location: max(0, stripTop - Self.tintRamp) / h),
-                Gradient.Stop(color: theme.bg.opacity(Self.stripTint),
-                              location: stripTop / h),
-                Gradient.Stop(color: theme.bg.opacity(Self.stripTint), location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .frame(width: 1920, height: h, alignment: .top)
-        .drawingGroup()
-        .mask {
-            // Solid through the strip, then the house eased fade
-            // (×.55 / ×.22 / 0) over the skirt.
-            let solid = stripBottom / h
-            let span = 1 - solid
-            LinearGradient(stops: [
-                Gradient.Stop(color: .black, location: 0),
-                Gradient.Stop(color: .black, location: solid),
-                Gradient.Stop(color: .black.opacity(0.55), location: solid + 0.45 * span),
-                Gradient.Stop(color: .black.opacity(0.22), location: solid + 0.78 * span),
-                Gradient.Stop(color: .clear, location: 1),
-            ], startPoint: .top, endPoint: .bottom)
-        }
-        .allowsHitTesting(false)
-        .accessibilityHidden(true)
-    }
-}
-
-extension View {
-    func joePCPinnedBandCover() -> some View {
-        modifier(JoePCPinnedBandCover())
-    }
-}
-
 // MARK: - Design top bar pieces (FIX-213, Fault 8)
 //
 // The Private Cinema design set's own header (measured
@@ -1153,24 +992,11 @@ struct JoeCinemaPageBackdrop: View {
         // the offscreen layer and its clip took the safe-area
         // frame, so the "full-screen" backdrop rendered inset
         // 80/60 with Ink margins on three sides, and the pinned
-        // strip's backdrop copy (drawn at full-screen geometry)
-        // no longer lined up with it: the horizontal seam.
+        // strip's backdrop copy (drawn at full-screen geometry,
+        // since removed) no longer lined up with it.
         .ignoresSafeArea()
         .allowsHitTesting(false)
         .accessibilityHidden(true)
-    }
-}
-
-private struct JoePCBackdropControllerKey: EnvironmentKey {
-    static let defaultValue: JoeCinemaBackdropController? = nil
-}
-
-extension EnvironmentValues {
-    /// The home's page-backdrop controller, published by
-    /// joePCPageBackdrop for the pinned strip's cover.
-    var joePCBackdropController: JoeCinemaBackdropController? {
-        get { self[JoePCBackdropControllerKey.self] }
-        set { self[JoePCBackdropControllerKey.self] = newValue }
     }
 }
 
@@ -1184,9 +1010,6 @@ private struct JoePCPageBackdrop: ViewModifier {
     func body(content: Content) -> some View {
         if theme.id == .privateCinema {
             content
-                // claude/strip-backdrop-cover: the pinned strip's
-                // cover paints a copy of this same backdrop.
-                .environment(\.joePCBackdropController, controller)
                 .background {
                     JoeCinemaPageBackdrop(controller: controller)
                 }
